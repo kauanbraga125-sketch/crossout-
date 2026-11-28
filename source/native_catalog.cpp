@@ -1,6 +1,7 @@
 #include "native_catalog.h"
 #include <orbis/libkernel.h>
 #include <fcntl.h>
+#include <dirent.h>
 #include <errno.h>
 #include <string.h>
 #include <stddef.h>
@@ -43,7 +44,7 @@ struct JailbreakBackup {
 static_assert(sizeof(JailbreakBackup)==72,"GoldHEN backup ABI size");
 static_assert(offsetof(JailbreakBackup,prison)==40,"GoldHEN prison ABI offset");
 }
-int usbfix_native_list_directory(const std::string& path,
+static int list_native_directory(const std::string& path,
                                   std::vector<std::string>& names){
  names.clear();
  if(path.empty()||path[0]!='/'||path.size()>768)return -EINVAL;
@@ -63,6 +64,35 @@ int usbfix_native_list_directory(const std::string& path,
  int closed=ps4_error(sceKernelClose(fd));
  if(!status)status=closed;
  if(status)names.clear();
+ return status;
+}
+// Read-only fallback for an unavailable native directory API or layout.
+// Permission errors are never masked by fallback.
+static int list_posix_directory(const std::string& path,
+                                std::vector<std::string>& names){
+ names.clear();
+ DIR* d=opendir(path.c_str());
+ if(!d)return -(errno?errno:EIO);
+ int status=0;
+ for(;;){
+   errno=0;
+   struct dirent* entry=readdir(d);
+   if(!entry){if(errno)status=-errno;break;}
+   const char* n=entry->d_name;
+   if(!strcmp(n,".")||!strcmp(n,".."))continue;
+   if(!*n||strchr(n,'/')){status=-EIO;break;}
+   if(names.size()>=8192){status=-EOVERFLOW;break;}
+   names.push_back(n);
+ }
+ if(closedir(d)!=0&&!status)status=-(errno?errno:EIO);
+ if(status)names.clear();
+ return status;
+}
+int usbfix_native_list_directory(const std::string& path,
+                                 std::vector<std::string>& names){
+ if(path.empty()||path[0]!='/'||path.size()>768){names.clear();return -EINVAL;}
+ const int status=list_native_directory(path,names);
+ if(status==-EIO||status==-ENOSYS)return list_posix_directory(path,names);
  return status;
 }
 extern "C" GoldhenReply usbfix_goldhen_command(uint64_t command,void* data);
@@ -88,7 +118,7 @@ UsbfixGoldhenAccess usbfix_request_goldhen_access(){
  result.sdk=ver.value;
  result.sdk_cf=ver.carry;
  // Trophy Unlocker v13.18 only sends access command when SDK version 0x100.
- if(ver.value!=0x100)return result;
+ if(ver.carry!=0 || ver.value!=0x100)return result;
  memset(&backup,0,sizeof(backup));
  result.access_attempted=true;
  GoldhenReply ret=usbfix_goldhen_command(2,&backup);

@@ -65,6 +65,16 @@ static int scan_dir(const std::string& path,unsigned source,unsigned bit,
   return seen;
 }
 
+static int probe_dir(const std::string& path){
+#ifdef USB_FIXER_PS4
+ std::vector<std::string> names;
+ return usbfix_native_list_directory(path,names);
+#else
+ DIR* d=opendir(path.c_str());
+ if(!d)return -errno;
+ return closedir(d)==0?0:-errno;
+#endif
+}
 void usbfix_collect_games(const std::string& root,
                           std::vector<CatalogItem>* result,
                           CatalogSummary* info) {
@@ -79,5 +89,9 @@ void usbfix_collect_games(const std::string& root,
  for(int i=0;i<8;i++){
    char name[32];snprintf(name,sizeof(name),"/mnt/usb%d/itemzflow/apps",i);
    info->usb[i]=scan_dir(root+name,CAT_USB,1u<<i,result);
+   const std::string device="usb"+std::to_string(i);
+   info->usb_mount[i]=probe_dir(root+"/mnt/"+device);
+   // Alternate paths are diagnostic only; never use them to rewrite links.
+   info->usb_alias[i]=probe_dir(root+"/"+device+"/itemzflow/apps");
  }
 }

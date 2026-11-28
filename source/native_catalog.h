@@ -13,7 +13,7 @@ struct UsbfixGoldhenAccess {
   bool attempted,access_attempted;
   UsbfixGoldhenAccess():sdk(0),access(0),sdk_cf(0),access_cf(0),
                          attempted(false),access_attempted(false){}
-  bool acknowledged()const{return access_attempted && access==0;}
+  bool acknowledged()const{return attempted && sdk_cf==0 && sdk==0x100 && access_attempted && access_cf==0 && access==0;}
 };
 // Explicit user action only; NEVER invoked automatically at startup.
 UsbfixGoldhenAccess usbfix_request_goldhen_access();

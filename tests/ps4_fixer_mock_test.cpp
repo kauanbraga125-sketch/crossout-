@@ -1,5 +1,6 @@
 #include "../source/fixer.h"
 #include "../source/ps4_link_io.h"
+#include "../source/native_catalog.h"
 #include <map>
 #include <set>
 #include <string>
@@ -12,6 +13,7 @@ static bool allow=false, fail_backup=false, fail_create=false, fail_rename=false
 static bool fail_internal_data=false, fail_usb_backups=false;
 static std::map<std::string,std::string> links,backups;
 static std::set<std::string> files;
+static std::map<std::string,int> file_errors;
 static void check(bool yes,const char* what){
  printf("%s native-backend: %s\n",yes?"PASS":"FAIL",what);
  if(yes)passes++;else failures++;
@@ -22,7 +24,7 @@ static std::string disk(int num,const std::string& id){
 }
 static void reset(){allow=false;fail_backup=false;fail_create=false;fail_rename=false;
  fail_internal_data=false;fail_usb_backups=false;
- links.clear();backups.clear();files.clear();changes=0;}
+ links.clear();backups.clear();files.clear();file_errors.clear();changes=0;}
 namespace usbfix_io{
 void set_authorized(bool value){allow=value;}
 bool authorized(){return allow;}
@@ -43,6 +45,7 @@ int regular_file(const std::string& path,uint64_t* size){
  }
  // The mock only normalizes Itemzflow double slashes for path availability.
  while(p.find("//")!=std::string::npos)p.replace(p.find("//"),2,"/");
+ if(file_errors.count(p))return file_errors[p];
  if(files.count(p)){if(size)*size=8192;return 0;}
  return ENOENT;
 }
@@ -168,6 +171,34 @@ int main(){
  files.insert(appLink);
  check(fix_inspect("",appid,FIX_GAME).status==FIX_LOCAL,
        "installed internal homebrew app stays local and untouched");
+ UsbfixGoldhenAccess gh;
+ check(!gh.acknowledged(),"unattempted access never authorized");
+ gh.attempted=true;gh.sdk=0x100;gh.access_attempted=true;
+ check(gh.acknowledged(),"valid GoldHEN SDK reply accepted");
+ gh.sdk_cf=1;
+ check(!gh.acknowledged(),"SDK carry flag prevents authorization");
+ gh.sdk_cf=0;gh.access_cf=1;
+ check(!gh.acknowledged(),"access carry flag prevents authorization even when return is zero");
+ gh.access_cf=0;gh.sdk=0x101;
+ check(!gh.acknowledged(),"unknown SDK ABI is not guessed");
+ reset();usbfix_io::set_authorized(true);
+ links[in]=disk(0,id);files.insert(disk(1,id));file_errors[disk(0,id)]=EACCES;
+ x=fix_inspect("",id,FIX_GAME);
+ check(x.status==FIX_DENIED&&x.errno_value==EACCES,"old target permission error is not missing");
+ check(!fix_repair("",id,FIX_GAME,&result,nullptr)&&changes==0&&backups.empty(),
+       "cannot rewrite inaccessible original target");
+ reset();usbfix_io::set_authorized(true);
+ links[in]=disk(0,id);files.insert(disk(1,id));file_errors[disk(2,id)]=EPERM;
+ x=fix_inspect("",id,FIX_GAME);
+ check(x.status==FIX_DENIED&&x.errno_value==EPERM,"one candidate and one unreadable drive is ambiguous");
+ check(!fix_repair("",id,FIX_GAME,&result,nullptr)&&changes==0,"partial scan never mutates a link");
+ reset();usbfix_io::set_authorized(true);
+ links[in]=disk(0,id);file_errors[disk(1,id)]=EINVAL;
+ check(fix_inspect("",id,FIX_GAME).status==FIX_DENIED,"invalid file or stat is not absence");
+ reset();usbfix_io::set_authorized(true);
+ links[in]=disk(0,id);files.insert(disk(2,id));
+ check(fix_repair("",id,FIX_GAME,&result,nullptr)&&links[in]==disk(2,id),
+       "third logical USB index repairs with same backup and verification");
  printf("PS4 BACKEND RESULT: %d passes, %d failures\n",passes,failures);
  return failures?1:0;
 }

@@ -70,6 +70,8 @@ CatalogSummary catalogInfo;
 UsbfixGoldhenAccess accessInfo;
 std::string goldhenStatus="TRIANGULO: preparar acesso GoldHEN";
 std::string catalogStatus="Aguardando leitura";
+std::string mountStatus="USB: aguardando leitura";
+int accessProbeError=EAGAIN;
 static void logline(const char* fmt,...) {
   if(!logFile)return;
   va_list ap;va_start(ap,fmt);vfprintf(logFile,fmt,ap);va_end(ap);
@@ -122,7 +124,9 @@ static Link inspect(const std::string& id,const char* local,const char* ext){
   return x;
 }
 static std::string detail_state(const Link& link){
-  if(link.state==ACCESS_ERROR && link.err==EAGAIN)return "AGUARDANDO TRIANGULO";
+  if(link.state==ACCESS_ERROR && link.err==EAGAIN)return "ACESSO NAO VALIDADO";
+  if(link.state==ACCESS_ERROR && (link.err==EACCES||link.err==EPERM))return "PERMISSAO NEGADA";
+  if(link.state==ACCESS_ERROR && link.err==EINVAL)return "ARQUIVO/ABI INVALIDO";
   if(link.state==ACCESS_ERROR && link.err==ENOSYS)return "API DE LINK INDISPONIVEL (78)";
   return state_name(link.state);
 }
@@ -162,7 +166,7 @@ static void scan(){
   usbfix_collect_games("",&entries,&catalogInfo);
   int usbGames=0;
   for(int i=0;i<8;i++){
-    if(catalogInfo.usb[i]>=0)usbCount++;
+    if(catalogInfo.usb_mount[i]>=0||catalogInfo.usb[i]>=0)usbCount++;
     if(catalogInfo.usb[i]>0)usbGames+=catalogInfo.usb[i];
   }
   for(size_t i=0;i<entries.size();i++){
@@ -192,7 +196,7 @@ static void scan(){
   for(const auto& g:games)if(g.app.state==BROKEN_CANDIDATE ||
      g.patch.state==BROKEN_CANDIDATE || g.dlc.state==BROKEN_CANDIDATE)candidates++;
   char line[220];
-  snprintf(line,sizeof(line),"Jogos: %u | HDs Itemzflow: %d | links suspeitos: %d",
+  snprintf(line,sizeof(line),"Jogos: %u | HDs visiveis: %d | links suspeitos: %d",
     (unsigned)games.size(),usbCount,candidates);
   message=line;
   int numApps=0;
@@ -203,7 +207,12 @@ static void scan(){
   catalogStatus=line;
   logline("DIAGNOSTICO: %s | %s | systemmeta=%d",message.c_str(),
       catalogStatus.c_str(),catalogInfo.systemmeta);
-  for(int i=0;i<8;i++)logline("USB%d itemzflow/apps count: %d",i,catalogInfo.usb[i]);
+  mountStatus="USB apps (mnt/alias):";
+  for(int i=0;i<8;i++){
+    char entry[40];snprintf(entry,sizeof(entry)," %d:%d/%d",i,catalogInfo.usb[i],catalogInfo.usb_alias[i]);
+    mountStatus+=entry;
+    logline("USB%d mount=%d apps=%d alias probe=%d",i,catalogInfo.usb_mount[i],catalogInfo.usb[i],catalogInfo.usb_alias[i]);
+  }
   if(games.empty() && catalogInfo.internal<0){
     message="A pasta interna nao abriu. Consulte errno abaixo.";
   }
@@ -244,7 +253,7 @@ static void draw(SDL_Renderer* r){
   fill(r,0,0,W,H,C(10,17,30));
   fill(r,0,0,W,107,C(23,47,79));
   label(r,48,35,"PS4 USB LINK FIXER",3,C(239,246,254));
-  label(r,49,75,"v1.2 - JOGOS + APPS | CAPA HD",1,C(194,214,237));
+  label(r,49,75,"v1.3 BETA - COMPATIBILIDADE 14.02",1,C(194,214,237));
   label(r,50,117,message,2,C(211,222,241),66);
   label(r,50,156,catalogStatus,1,C(244,196,125),130);
   label(r,50,179,goldhenStatus,1,C(134,224,244),135);
@@ -255,6 +264,7 @@ static void draw(SDL_Renderer* r){
            filterMode==0?"TODOS":(filterMode==1?"JOGOS":"APLICATIVOS"),
            (int)games.size()-appTotal,appTotal);
   label(r,49,198,tabs,1,C(123,210,247),130);
+  label(r,49,216,mountStatus,1,C(194,214,237),145);
   if(visible.empty()){
     label(r,95,310,"Nenhum titulo nessa categoria. Pressione L1.",2,C(234,214,180),70);
   }else{
@@ -429,18 +439,33 @@ static void handle(int code,bool& running){
  else if(code==4){
    message="Preparando acesso GoldHEN... aguarde";
    accessInfo=usbfix_request_goldhen_access();
-   usbfix_io::set_authorized(accessInfo.acknowledged());
+   usbfix_io::set_authorized(false);
+   accessProbeError=EAGAIN;
+   if(accessInfo.acknowledged()){
+     std::vector<std::string> entries;
+     const int listed=usbfix_native_list_directory("/user/app",entries);
+     if(listed<0)accessProbeError=-listed;
+     else{
+       usbfix_io::set_authorized(true);
+       std::string unused;
+       const int probe=usbfix_io::read_link("/user/app",&unused);
+       accessProbeError=(probe==0||probe==EINVAL)?0:probe;
+     }
+     usbfix_io::set_authorized(accessProbeError==0);
+     if(!logFile)logFile=fopen("/data/ULFX00001-v13-scan.txt","ab");
+   }
    scan();
    char report[220];
-   snprintf(report,sizeof(report),"GoldHEN: SDK=%lld CF=%llu, acesso enviado=%d retorno=%lld CF=%llu",
+   snprintf(report,sizeof(report),"GH SDK=%lld CF=%llu req=%d ret=%lld CF=%llu | FS probe=%d",
      (long long)accessInfo.sdk,(unsigned long long)accessInfo.sdk_cf,
      (int)accessInfo.access_attempted,(long long)accessInfo.access,
-     (unsigned long long)accessInfo.access_cf);
+     (unsigned long long)accessInfo.access_cf,accessProbeError);
    goldhenStatus=report;
    logline("ACCESS: %s",report);
-   if(accessInfo.acknowledged()){
-      message=games.empty()?"Acesso solicitado; pastas ainda nao visiveis. Confira errno":
-                            "Acesso GoldHEN confirmado; biblioteca atualizada";
+   if(usbfix_io::authorized()){
+     message="Acesso validado; biblioteca atualizada";
+   }else if(accessInfo.acknowledged()){
+     message="GoldHEN respondeu, mas leitura falhou. Reparo bloqueado.";
    } else {
       message="Acesso GoldHEN nao confirmado. SDK e errno acima.";
    }
@@ -459,9 +484,8 @@ static void handle(int code,bool& running){
 }
 int main(){
   // Do not create the legacy 0700 backup dir under restricted pre-GoldHEN credentials.
-  logFile=fopen("/data/USBLinkFixer/scan.txt","wb");
-  if(!logFile)logFile=fopen("/data/USBLinkFixer-scan.txt","wb");
-  logline("USB Link Fixer v1.2: verified backup before guarded repair repair, no PKG movement.");
+  logFile=fopen("/data/ULFX00001-v13-scan.txt","ab");
+  logline("USB Link Fixer v1.3 beta: verified backup before guarded repair, no PKG movement.");
   usbfix_io::set_authorized(false);
   // Initialize video BEFORE accessing USB disks or reading game metadata.
   // This avoids a long filesystem scan looking like an app that never opened.

@@ -14,8 +14,9 @@ struct CatalogItem {
 struct CatalogSummary {
  int internal,ext0,appmeta,systemmeta,usb[8];
  int internal_errno;
+ int usb_mount[8], usb_alias[8];
  CatalogSummary() : internal(0),ext0(0),appmeta(0),systemmeta(0),internal_errno(0) {
-   for(int i=0;i<8;i++)usb[i]=0;
+   for(int i=0;i<8;i++)usb[i]=usb_mount[i]=usb_alias[i]=-ENOENT;
  }
 };
 void usbfix_collect_games(const std::string& root,

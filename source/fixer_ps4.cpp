@@ -77,26 +77,31 @@ FixLink fix_inspect(const std::string& root,const std::string& tid,FixType type)
  }
  l.old_target=target;
  bool recognized=false;
- int lastError=0;
  for(int i=0;i<8;i++){
-   const std::string p=path_usb(root,tid,type,i);
-   if(usbfix_same_path(l.old_target.c_str(),p.c_str()))recognized=true;
-   int err=0;
-   if(file_ok(p,&err)){l.matches++;l.new_target=p;}
-   else if(err!=ENOENT && err!=ENOTDIR && err!=EINVAL)lastError=err;
+   if(usbfix_same_path(l.old_target.c_str(),path_usb(root,tid,type,i).c_str()))
+     recognized=true;
  }
  if(!recognized){l.status=FIX_FOREIGN;return l;}
  int currentError=0;
  if(file_ok(l.old_target,&currentError)){
-   l.status=FIX_OK; // This includes live usb0: NEVER rewrite it.
-   l.new_target.clear();return l;
+   l.status=FIX_OK;return l; // Never rewrite a functioning link.
  }
- if(l.matches==0){
-   l.errno_value=lastError?lastError:currentError;
-   l.status=FIX_MISSING;return l;
+ // A denied or malformed target is not evidence of a broken link.
+ if(currentError!=ENOENT && currentError!=ENOTDIR){
+   l.errno_value=currentError;l.status=FIX_DENIED;return l;
  }
+ int firstUnknown=0;
+ for(int i=0;i<8;i++){
+   const std::string p=path_usb(root,tid,type,i);
+   int err=0;
+   if(file_ok(p,&err)){l.matches++;l.new_target=p;}
+   else if(err!=ENOENT && err!=ENOTDIR && !firstUnknown)firstUnknown=err;
+ }
+ if(l.matches>1){l.status=FIX_DUPLICATE;l.errno_value=currentError;return l;}
+ // A visible candidate plus an unreadable alternative is ambiguous.
+ if(firstUnknown){l.status=FIX_DENIED;l.errno_value=firstUnknown;return l;}
  l.errno_value=currentError;
- l.status=l.matches==1?FIX_CANDIDATE:FIX_DUPLICATE;
+ l.status=l.matches==1?FIX_CANDIDATE:FIX_MISSING;
  return l;
 }
 static void record(FILE* log,std::string* out,const std::string& s){

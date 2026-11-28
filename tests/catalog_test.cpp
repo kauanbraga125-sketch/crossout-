@@ -58,6 +58,11 @@ int main(){
  check(missing.internal<0 && missing.internal_errno==ENOENT,
        "distinguish unreadable/missing /user/app from empty catalog");
  check(list.empty(),"invalid roots yield diagnostic, not invented games");
+ mk(root+"/mnt/usb2");
+ mk(root+"/usb3");mk(root+"/usb3/itemzflow");mk(root+"/usb3/itemzflow/apps");
+ usbfix_collect_games(root,&games,&d);
+ check(d.usb_mount[2]==0 && d.usb[2]==-ENOENT,"mounted disk without Itemzflow folder distinct");
+ check(d.usb_mount[3]==-ENOENT && d.usb_alias[3]==0,"alternate USB path diagnosed separately");
  printf("CATALOG RESULT: %d passed, %d failed\n",passed,fails);
  return fails!=0;
 }
