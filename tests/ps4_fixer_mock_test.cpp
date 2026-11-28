@@ -185,12 +185,14 @@ int main(){
  links[in]=disk(0,id);files.insert(disk(1,id));file_errors[disk(0,id)]=EACCES;
  x=fix_inspect("",id,FIX_GAME);
  check(x.status==FIX_DENIED&&x.errno_value==EACCES,"old target permission error is not missing");
+ check(x.old_target_error==EACCES&&x.usb_error[1]==-1,"unprobed alternate not reported as missing");
  check(!fix_repair("",id,FIX_GAME,&result,nullptr)&&changes==0&&backups.empty(),
        "cannot rewrite inaccessible original target");
  reset();usbfix_io::set_authorized(true);
  links[in]=disk(0,id);files.insert(disk(1,id));file_errors[disk(2,id)]=EPERM;
  x=fix_inspect("",id,FIX_GAME);
  check(x.status==FIX_DENIED&&x.errno_value==EPERM,"one candidate and one unreadable drive is ambiguous");
+ check(x.link_error==0&&x.old_target_error==ENOENT&&x.usb_error[1]==0&&x.usb_error[2]==EPERM,"per-port diagnostic preserves success and actual error");
  check(!fix_repair("",id,FIX_GAME,&result,nullptr)&&changes==0,"partial scan never mutates a link");
  reset();usbfix_io::set_authorized(true);
  links[in]=disk(0,id);file_errors[disk(1,id)]=EINVAL;

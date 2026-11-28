@@ -13,7 +13,7 @@ static int ps4_error(int64_t status) {
   // See TrophyUnlocker1352 release/v13.18-final-stable v13/native_fs.cpp
   const uint32_t code=(uint32_t)status;
   if((code&0xffff0000u)==0x80020000u)return -(int)(code&0xffffu);
-  return status<0?(int)status:0;
+  return status<0?(status>=-4095?(int)status:-EIO):0;
 }
 static int read_entries(const uint8_t* b,size_t bytes,std::vector<std::string>& out){
   size_t at=0;
@@ -54,8 +54,9 @@ static int list_native_directory(const std::string& path,
  int status=0;
  for(;;){
    int n=sceKernelGetdents(fd,(char*)bytes,sizeof(bytes));
-   if(ps4_error(n)==-EINTR)continue;
-   if(n<0){status=ps4_error(n);break;}
+   const int read_error=ps4_error(n);
+   if(read_error==-EINTR)continue;
+   if(read_error){status=read_error;break;}
    if(n==0)break;
    if(n>(int)sizeof(bytes)){status=-EIO;break;}
    status=read_entries(bytes,(size_t)n,names);

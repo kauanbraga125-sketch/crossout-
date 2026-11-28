@@ -8,6 +8,13 @@ import re
 import struct
 import sys
 
+# The Makefile is the authoritative expected release version. The check still
+# rejects a package/SFO whose metadata does not match the source version.
+version_match = re.search(r"^VERSION\s*:=\s*([0-9]{2}\.[0-9]{2})\s*$",
+                          Path("Makefile").read_text(), re.MULTILINE)
+if not version_match:
+    raise SystemExit("FAIL: missing or invalid Makefile VERSION")
+EXPECTED_VERSION = version_match.group(1).encode("ascii")
 EXPECTED_CONTENT_ID = "IV0000-ULFX00001_00-USBLINKFIXER0001"
 CONTENT_ID_PATTERN = re.compile(r"[A-Z]{2}[0-9]{4}-[A-Z0-9]{4}[0-9]{5}_[0-9]{2}-[A-Z0-9]{16}")
 if not CONTENT_ID_PATTERN.fullmatch(EXPECTED_CONTENT_ID):
@@ -74,7 +81,8 @@ for key, desired in {
     "CATEGORY": b"gd",
     "TITLE_ID": b"ULFX00001",
     "CONTENT_ID": EXPECTED_CONTENT_ID.encode(),
-    "APP_VER": b"12.00",
+    "APP_VER": EXPECTED_VERSION,
+    "VERSION": EXPECTED_VERSION,
 }.items():
     if value_for(key) != desired:
         raise SystemExit(f"FAIL: SFO {key} mismatch: {value_for(key)!r} != {desired!r}")

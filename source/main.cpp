@@ -34,6 +34,7 @@ struct Link {
   std::string source, old_target, proposed;
   int copies=0;
   int err=0;
+  std::string io_diagnostics;
 };
 struct Game {
   std::string id, name;
@@ -121,6 +122,8 @@ static Link inspect(const std::string& id,const char* local,const char* ext){
   x.proposed=f.new_target;
   x.copies=f.matches;
   x.err=f.errno_value;
+  x.io_diagnostics="link="+std::to_string(f.link_error)+" old="+std::to_string(f.old_target_error)+" USB:";
+  for(int i=0;i<8;i++)x.io_diagnostics+=" "+std::to_string(i)+":"+std::to_string(f.usb_error[i]);
   return x;
 }
 static std::string detail_state(const Link& link){
@@ -184,6 +187,7 @@ static void scan(){
       state_name(g.app.state),g.app.old_target.c_str(),
       g.app.proposed.c_str(),state_name(g.patch.state),g.patch.old_target.c_str(),
       g.patch.proposed.c_str(),state_name(g.dlc.state),g.dlc.old_target.c_str(),g.dlc.proposed.c_str());
+    logline("%s APP %s | PATCH %s | DLC %s",g.id.c_str(),g.app.io_diagnostics.c_str(),g.patch.io_diagnostics.c_str(),g.dlc.io_diagnostics.c_str());
     games.push_back(g);
   }
   for(size_t i=1;i<games.size();i++){
@@ -207,7 +211,7 @@ static void scan(){
   catalogStatus=line;
   logline("DIAGNOSTICO: %s | %s | systemmeta=%d",message.c_str(),
       catalogStatus.c_str(),catalogInfo.systemmeta);
-  mountStatus="USB apps (mnt/alias):";
+  mountStatus="USB apps (contagem/alias errno):";
   for(int i=0;i<8;i++){
     char entry[40];snprintf(entry,sizeof(entry)," %d:%d/%d",i,catalogInfo.usb[i],catalogInfo.usb_alias[i]);
     mountStatus+=entry;
@@ -287,7 +291,7 @@ static void draw(SDL_Renderer* r){
   }
   if(details&&!games.empty()){
     const Game&g=games[selected];
-    fill(r,70,212,1140,320,C(28,42,61));
+    fill(r,70,212,1140,430,C(28,42,61));
     fill(r,70,212,1140,6,C(81,150,218));
     label(r,94,237,shorten(g.name,45),2,C(250,251,254),46);
     label(r,94,277,g.id+(g.isApp?"   APP: ":"   JOGO: ")+detail_state(g.app),2,status_color(g.app.state),55);
@@ -307,6 +311,10 @@ static void draw(SDL_Renderer* r){
     snprintf(diags,sizeof(diags),"ERROS: jogo=%d  atualizacao=%d  DLC=%d",
              g.app.err,g.patch.err,g.dlc.err);
     label(r,94,549,diags,1,C(255,205,156),100);
+    label(r,94,567,"APP "+g.app.io_diagnostics,1,C(194,214,237),130);
+    label(r,94,585,"PATCH "+g.patch.io_diagnostics,1,C(194,214,237),130);
+    label(r,94,603,"DLC "+g.dlc.io_diagnostics,1,C(194,214,237),130);
+    label(r,94,621,"-1: nao testado | 0: OK | outros: errno",1,C(194,214,237),130);
   }
   if(confirmation && !games.empty()){
     fill(r,170,246,940,246,C(63,42,39));

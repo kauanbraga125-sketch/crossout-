@@ -11,7 +11,10 @@ struct FixLink {
  FixState status;
  std::string internal,old_target,new_target;
  int errno_value, matches;
- FixLink():status(FIX_ABSENT),errno_value(0),matches(0){}
+ int link_error, old_target_error, usb_error[8]; // -1 means not probed.
+ FixLink():status(FIX_ABSENT),errno_value(0),matches(0),link_error(-1),old_target_error(-1){
+   for(int i=0;i<8;i++)usb_error[i]=-1;
+ }
 };
 enum FixType { FIX_GAME=0, FIX_UPDATE=1, FIX_DLC=2 };
 bool fix_valid_id(const std::string& id);

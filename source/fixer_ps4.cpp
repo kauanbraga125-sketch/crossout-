@@ -63,6 +63,7 @@ FixLink fix_inspect(const std::string& root,const std::string& tid,FixType type)
  l.internal=path_internal(root,tid,type);
  std::string target;
  const int status=usbfix_io::read_link(l.internal,&target);
+ l.link_error=status;
  if(status){
    l.errno_value=status;
    if(status==ENOENT)l.status=FIX_ABSENT;
@@ -83,7 +84,9 @@ FixLink fix_inspect(const std::string& root,const std::string& tid,FixType type)
  }
  if(!recognized){l.status=FIX_FOREIGN;return l;}
  int currentError=0;
- if(file_ok(l.old_target,&currentError)){
+ const bool original_ok=file_ok(l.old_target,&currentError);
+ l.old_target_error=currentError;
+ if(original_ok){
    l.status=FIX_OK;return l; // Never rewrite a functioning link.
  }
  // A denied or malformed target is not evidence of a broken link.
@@ -94,7 +97,9 @@ FixLink fix_inspect(const std::string& root,const std::string& tid,FixType type)
  for(int i=0;i<8;i++){
    const std::string p=path_usb(root,tid,type,i);
    int err=0;
-   if(file_ok(p,&err)){l.matches++;l.new_target=p;}
+   const bool found=file_ok(p,&err);
+   l.usb_error[i]=err;
+   if(found){l.matches++;l.new_target=p;}
    else if(err!=ENOENT && err!=ENOTDIR && !firstUnknown)firstUnknown=err;
  }
  if(l.matches>1){l.status=FIX_DUPLICATE;l.errno_value=currentError;return l;}
