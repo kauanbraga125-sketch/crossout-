@@ -1,9 +1,9 @@
-# PS4 USB Link Fixer v1.3 beta
+# PS4 USB Link Fixer v1.3.1 beta
 
 Independent homebrew for maintaining Itemzflow symbolic links. Never moves or rewrites PKG files.
 
 ## 14.02 compatibility investigation
-- Validate existing GoldHEN access response and error flags; no guessed SDK ABI.
+- Recognize the exact expected version 0x100 on either version return path, as observed on 14.02 and reported in [GoldHEN SDK issue #7](https://github.com/GoldHEN/GoldHEN_Plugins_SDK/issues/7). Only the version query has this exception. The access response must still be successful and read-only filesystem probes must pass; no guessed SDK ABI. FS probe=-1 means not attempted.
 - Require read-only directory and link API probes before repair.
 - Scan canonical USB0-7; report mount and alternate /usbN paths separately (alternate paths are diagnostic only).
 - Refuse repair when a possible target cannot be read or validated.

@@ -72,7 +72,7 @@ UsbfixGoldhenAccess accessInfo;
 std::string goldhenStatus="TRIANGULO: preparar acesso GoldHEN";
 std::string catalogStatus="Aguardando leitura";
 std::string mountStatus="USB: aguardando leitura";
-int accessProbeError=EAGAIN;
+int accessProbeError=-1; // -1: read-only probe not attempted
 static void logline(const char* fmt,...) {
   if(!logFile)return;
   va_list ap;va_start(ap,fmt);vfprintf(logFile,fmt,ap);va_end(ap);
@@ -257,7 +257,7 @@ static void draw(SDL_Renderer* r){
   fill(r,0,0,W,H,C(10,17,30));
   fill(r,0,0,W,107,C(23,47,79));
   label(r,48,35,"PS4 USB LINK FIXER",3,C(239,246,254));
-  label(r,49,75,"v1.3 BETA - COMPATIBILIDADE 14.02",1,C(194,214,237));
+  label(r,49,75,"v1.3.1 BETA - COMPATIBILIDADE 14.02",1,C(194,214,237));
   label(r,50,117,message,2,C(211,222,241),66);
   label(r,50,156,catalogStatus,1,C(244,196,125),130);
   label(r,50,179,goldhenStatus,1,C(134,224,244),135);
@@ -448,7 +448,7 @@ static void handle(int code,bool& running){
    message="Preparando acesso GoldHEN... aguarde";
    accessInfo=usbfix_request_goldhen_access();
    usbfix_io::set_authorized(false);
-   accessProbeError=EAGAIN;
+   accessProbeError=-1;
    if(accessInfo.acknowledged()){
      std::vector<std::string> entries;
      const int listed=usbfix_native_list_directory("/user/app",entries);
@@ -475,7 +475,8 @@ static void handle(int code,bool& running){
    }else if(accessInfo.acknowledged()){
      message="GoldHEN respondeu, mas leitura falhou. Reparo bloqueado.";
    } else {
-      message="Acesso GoldHEN nao confirmado. SDK e errno acima.";
+      message=!accessInfo.version_supported()?"SDK nao reconhecido; reparo bloqueado.":
+             "Solicitacao GoldHEN sem sucesso; reparo bloqueado.";
    }
  }
  else if(code==5){if(details)details=false;else running=false;}

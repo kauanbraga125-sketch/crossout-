@@ -119,7 +119,7 @@ UsbfixGoldhenAccess usbfix_request_goldhen_access(){
  result.sdk=ver.value;
  result.sdk_cf=ver.carry;
  // Trophy Unlocker v13.18 only sends access command when SDK version 0x100.
- if(ver.carry!=0 || ver.value!=0x100)return result;
+ if(!result.version_supported())return result;
  memset(&backup,0,sizeof(backup));
  result.access_attempted=true;
  GoldhenReply ret=usbfix_goldhen_command(2,&backup);
