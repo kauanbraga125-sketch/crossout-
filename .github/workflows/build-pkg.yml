@@ -2,7 +2,7 @@ name: Build PS4 USB Link Fixer PKG
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, compat-14-02-v1-3 ]
   workflow_dispatch:
 
 permissions:
